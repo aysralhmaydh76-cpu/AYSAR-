@@ -1,0 +1,63 @@
+
+name: Build AYSO APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/build-android.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Download AYSO source
+        run: |
+          mkdir source
+          curl -fL "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/main/AYSO-source-updated.zip" -o /tmp/ayso.zip
+          unzip -q /tmp/ayso.zip -d source
+          test -f source/package.json
+
+      - name: Setup pnpm
+        run: npm install -g pnpm@11.25.0
+
+      - name: Install dependencies
+        working-directory: source
+        run: pnpm install --frozen-lockfile
+
+      - name: Build APK
+        working-directory: source
+        env:
+          VITE_DEFAULT_SERVER_URL: https://ayso-hzg7zpme.manus.space
+        run: pnpm apk:debug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: AYSO-debug-apk
+          path: source/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
